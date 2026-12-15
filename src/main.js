@@ -629,7 +629,9 @@ function adaptQuality(f) {
   if (document.hidden || nav.fly) return;              // flights and background tabs give misleading timings
   if (f < 38) { qLow++; qHigh = 0; } else if (f > 56) { qHigh++; qLow = 0; } else { qLow = 0; qHigh = 0; }
   if (qLow >= 4 && qScale > 0.55) { qScale = Math.max(0.55, qScale - 0.15); qLow = 0; resize(); }
+  else if (qLow >= 4 && gaia && gaia.enabled && gaia.points > 0.8 * gaia.budget && gaia.budget > 80_000) { gaia.budget = Math.round(gaia.budget * 0.7); qLow = 0; }   // still slow at lowest resolution: thin out Gaia
   else if (qHigh >= 12 && qScale < 1) { qScale = Math.min(1, qScale + 0.1); qHigh = 0; resize(); }
+  else if (qHigh >= 12 && gaia && gaia.budget < 260_000) { gaia.budget = Math.min(260_000, Math.round(gaia.budget * 1.3)); qHigh = 0; }
 }
 let last = performance.now(), fpsAcc = 0, fpsN = 0, fps = 0, lastHud = 0;
 const frustum = new THREE.Frustum(), projView = new THREE.Matrix4(), box = new THREE.Box3();

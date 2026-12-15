@@ -6,7 +6,8 @@ export class GaiaLOD {
   constructor(material, group) {
     this.material = material; this.group = group;
     this.nodes = new Map(); this.root = null; this.loaded = new Map(); this.inflight = 0;
-    this.budget = 1_400_000; this.points = 0; this.enabled = true; this.total = 0;
+    // point budget ~60% of the sample: keeps fanless laptops smooth at kpc distances
+    this.budget = 260_000; this.points = 0; this.enabled = true; this.total = 0;
   }
   async init() {
     try {
@@ -30,7 +31,7 @@ export class GaiaLOD {
       const dx = camPc[0] - n.c[0], dy = camPc[1] - n.c[1], dz = camPc[2] - n.c[2];
       const d = Math.max(Math.hypot(dx, dy, dz) - n.h * 1.732, n.h * 0.05, 1e-3);
       const pri = n.h / d;
-      if (n !== this.root && pri < 0.45) continue;
+      if (n !== this.root && pri < 0.7) continue;
       if (n !== this.root && !frustumTest(n)) continue;
       want.push([pri, n]);
       for (const c of n.ch) stack.push(this.nodes.get(c));

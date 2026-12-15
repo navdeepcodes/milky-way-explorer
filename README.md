@@ -28,7 +28,7 @@ The workflow in `.github/workflows/deploy.yml` builds and publishes on every pus
 |---|---|---|
 | Stars | HYG Database v4.1 (Hipparcos, Yale Bright Star, Gliese) | ~109,000 |
 | Exoplanet hosts and planets | NASA Exoplanet Archive, Planetary Systems Composite Parameters (`pscomppars`) | 4,842 systems, 6,451 planets |
-| Deep star field (optional) | Gaia DR3 random sample (parallax better than 20%), streamed as octree tiles | ~0.5–1 M when built. **Not included:** build it locally (see below). The Gaia switch only appears when tiles are present. |
+| Deep star field | Gaia DR3 random sample (parallax better than 20%), streamed as octree tiles | 425,497 stars in 122 tiles (8.5 MB). Up to 260 k drawn at once, fewer on slow GPUs. |
 | Solar System | JPL Keplerian elements; NASA fact sheets; IAU rotation models | 8 planets, Pluto, 21 major moons |
 | Galaxy backdrop | Physical model: Reid et al. 2014 maser-parallax spiral arms, ~28° bar, 2.6 kpc disk scale length, R₀ = 8.178 kpc, Sun 20.8 pc above the plane, LMC/SMC | procedural |
 
@@ -89,7 +89,7 @@ Raising the `random_index` limit scales the sample linearly. The full 1.8 billio
 **Data and imagery** keep their own licences. See [DATA-LICENSES.md](DATA-LICENSES.md):
 - `public/data/stars.bin`, `stars_meta.txt`: derived from the HYG Database v4.1 (David Nash / astronexus), **CC BY-SA 4.0**. These derived files are shared under the same licence.
 - `public/data/exo.json`: derived from the NASA Exoplanet Archive (Caltech/NExScI under contract with NASA). Public, with acknowledgement requested.
-- Gaia DR3 tiles (optional, not included): ESA/Gaia/DPAC, CC BY-SA 3.0 IGO.
+- Gaia DR3 tiles: ESA/Gaia/DPAC, CC BY-SA 3.0 IGO.
 - `public/textures/`: Solar System Scope (solarsystemscope.com), **CC BY 4.0**, based on NASA mission imagery.
 - Spiral-arm parameters: Reid et al. 2014, ApJ 783, 130. Galactic Centre distance: GRAVITY Collaboration 2019.
 - Libraries: Three.js (MIT), Vite (MIT), simplex noise by Ashima Arts / Ian McEwan (MIT).
