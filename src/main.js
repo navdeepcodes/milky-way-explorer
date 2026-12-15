@@ -4,7 +4,8 @@ import { AU_KM, blackbodyRGB, fmt, fmtDistPc, GC_POS, makeBlackbodyTexture, PC_K
 import { Catalog, searchIndex } from './catalog.js';
 import { ARMS, armPoint, buildGalaxy, galaxyFeatures } from './galaxy.js';
 import { GaiaLOD } from './gaia.js';
-import { infoForExoplanet, infoForFeature, infoForGaia, infoForSolarBody, infoForStar, infoForSun } from './info.js';
+import { DeepSky, DSO_KINDS } from './dso.js';
+import { infoForDSO, infoForExoplanet, infoForFeature, infoForGaia, infoForSolarBody, infoForStar, infoForSun } from './info.js';
 import { makeMarkerMaterial, makeStarMaterial } from './shaders.js';
 import { PLANETS, MOONS, SUN } from './solar.js';
 import { PostFX } from './post.js';
@@ -44,12 +45,13 @@ const bbTex = makeBlackbodyTexture();
 const hdr = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true });
 const post = new PostFX(renderer);
 
-const opts = { galaxy: true, gaia: true, orbits: true, labels: true, markers: true, magLimit: 8.0 };
+const opts = { galaxy: true, gaia: true, dso: true, orbits: true, labels: true, markers: true, magLimit: 8.0 };
 let simMs = Date.now(), timeScale = 1;
 
 // ---------------------------------------------------------------- data
 const cat = new Catalog();
 let solar, galaxy, gaia, starPoints, starMat, gaiaMat, markers, features = [];
+const dso = new DeepSky();
 const exoSystems = new Map();
 
 // ---------------------------------------------------------------- targets
@@ -96,6 +98,12 @@ function starTarget(i) {
   if (sys.bodies.length) { const amax = Math.max(...sys.bodies.map((b) => b.data.a || 0.05)); view = Math.max(view, amax * 3.2 * PC_PER_AU); }
   return { key: 's:' + i, name: cat.starName(i), type: 'star', pos: () => pos, radiusPc: rPc, viewDist: view, starIdx: i, system: sys,
     info: () => infoForStar(cat, i, sys) };
+}
+function dsoTarget(o) {
+  const label = DSO_KINDS[o.kind]?.label || 'Deep-sky object';
+  // frame the whole object; point-like ones (black holes) get a fixed close view
+  const view = o.kind === 'blackhole' ? 0.02 : o.radiusPc * 3.2 * Math.max(1, (innerHeight / innerWidth) * 0.8);
+  return { key: 'd:' + o.id, name: o.name, type: 'dso', kind: o.kind, pos: () => o.pos, radiusPc: o.kind === 'blackhole' ? 1e-6 : o.radiusPc * 0.3, viewDist: view, dso: o, info: () => infoForDSO(o, label) };
 }
 function sunTarget() {
   return { key: 's:0', name: 'Sun', type: 'star', pos: () => [0, 0, 0], radiusPc: SUN.radiusKm / PC_KM, viewDist: 38 * PC_PER_AU, starIdx: 0, system: solar,
@@ -284,7 +292,21 @@ function pick(x, y, fly) {
     }
     if (best) best = starTarget(best.i);
   }
-  // 3. Gaia sample
+  // 3. deep-sky objects
+  if (!best && opts.dso && dso.mesh) {
+    const fpx = (innerHeight / 2) / Math.tan(farCam.fov * Math.PI / 360);
+    let bd = null, bs = 1e9;
+    for (const o of dso.objects) {
+      const pr = projectRel([o.pos[0] - camPc[0], o.pos[1] - camPc[1], o.pos[2] - camPc[2]], farCam); if (!pr) continue;
+      const rpx = o.radiusPc / pr[2] * fpx;
+      const dd = Math.hypot(pr[0] - x, pr[1] - y);
+      if (dd > Math.max(12, rpx * 0.8) || rpx > innerHeight * 1.5) continue;
+      const sc = dd / Math.max(12, rpx) - (o.famous ? 0.3 : 0);
+      if (sc < bs) { bs = sc; bd = o; }
+    }
+    if (bd) best = dsoTarget(bd);
+  }
+  // 4. Gaia sample
   if (!best && gaia?.group.visible) {
     let bl = null, bi = -1;
     for (const L of gaia.loaded.values()) {
@@ -300,7 +322,7 @@ function pick(x, y, fly) {
     }
     if (bl) best = gaiaTarget(bl, bi);
   }
-  // 4. galaxy features when far out
+  // 5. galaxy features when far out
   if (!best) {
     for (const f of features) {
       const pr = projectRel([f.pos[0] - camPc[0], f.pos[1] - camPc[1], f.pos[2] - camPc[2]], farCam); if (!pr) continue;
@@ -350,6 +372,24 @@ function chooseLabels() {
   if (dSun > 1500) {
     for (const f of features) set.push({ text: f.name, cls: 'feature ' + f.kind, pos: f.pos, layer: 'far', target: () => featureTarget(f) });
     set.push({ text: 'Sun · you are here', cls: 'sun-marker', pos: [0, 0, 0], layer: 'far', target: () => sunTarget() });
+  }
+  // deep-sky objects: everyday-named ones first, then whatever is large on screen
+  if (opts.dso && dso.mesh) {
+    const fpx = (innerHeight / 2) / Math.tan(farCam.fov * Math.PI / 360);
+    const cands = [];
+    for (const o of dso.objects) {
+      const rel = [o.pos[0] - camPc[0], o.pos[1] - camPc[1], o.pos[2] - camPc[2]];
+      const d = Math.hypot(...rel);
+      const rpx = o.radiusPc / d * fpx;
+      if (rpx > innerHeight * 0.7) continue;
+      const near = d < (o.kind === 'galaxy' ? 3e6 : dSun > 1500 ? 12000 : 3000);
+      if (!(rpx > 5 || (o.famous && near))) continue;
+      const pr = projectRel(rel, farCam); if (!pr) continue;
+      if (pr[0] < 0 || pr[1] < 0 || pr[0] > innerWidth || pr[1] > innerHeight) continue;
+      cands.push([Math.min(rpx, 60) + (o.famous ? 40 : 0) - Math.log10(d) * 4, o]);
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    for (const [, o] of cands.slice(0, 10)) set.push({ text: o.name, cls: 'dso ' + o.kind, pos: o.pos, layer: 'far', target: () => dsoTarget(o) });
   }
   // system bodies
   if (activeSystem) {
@@ -459,6 +499,7 @@ function renderInfo() {
   $('#p-title').textContent = I.title; $('#p-sub').textContent = I.subtitle || '';
   const KICK = { star: 'Star', planet: 'Planet', moon: 'Moon', exoplanet: 'Exoplanet', gaia: 'Star · Gaia DR3', galaxy: 'Galaxy', arm: 'Spiral arm', feature: 'Galactic feature' };
   const ty = infoTarget?.type;
+  if (ty === 'dso') KICK.dso = DSO_KINDS[infoTarget.kind]?.label || 'Deep-sky object';
   $('#p-kicker').textContent = infoTarget?.key === 's:0' ? 'Our star' : (KICK[ty] || (ty ? ty[0].toUpperCase() + ty.slice(1) : ''));
   const orb = $('#p-orb'), H = I.hero;
   orb.style.display = H ? '' : 'none';
@@ -491,6 +532,7 @@ const ABOUT = {
       <li><b>Stars:</b> <a href="https://github.com/astronexus/HYG-Database" target="_blank" rel="noopener">HYG Database v4.1</a>, David Nash / astronexus. Derived data © CC BY-SA 4.0.</li>
       <li><b>Exoplanets:</b> <a href="https://exoplanetarchive.ipac.caltech.edu" target="_blank" rel="noopener">NASA Exoplanet Archive</a>, operated by Caltech under contract with NASA under the Exoplanet Exploration Program.</li>
       <li><b>Planet and Sun maps:</b> <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0, based on NASA imagery.</li>
+      <li><b>Nebulae, clusters, galaxies:</b> positions, types, sizes and distances from the <a href="https://simbad.cds.unistra.fr" target="_blank" rel="noopener">SIMBAD database</a>, CDS, Strasbourg (Wenger et al. 2000). Globular-cluster distances: Baumgardt &amp; Vasiliev 2021 (MNRAS 505, 5957).</li>
       <li><b>Galaxy model:</b> Reid et al. 2014 (ApJ 783, 130); Galactic Centre distance from GRAVITY Collaboration 2019.</li>
       <li><b>Software:</b> Three.js, Vite (MIT); simplex noise by Ashima Arts / Ian McEwan (MIT).</li></ul>
       <p class="muted small">Code under the MIT licence. Data and textures keep their own licences.</p>`,
@@ -545,6 +587,12 @@ const solarIndex = () => [
   ...solar.bodies.map((b) => ({ keys: [b.name.toLowerCase()], label: b.name, sub: b.parentBody ? `moon of ${b.parentBody.name}` : (b.data.dwarf ? 'dwarf planet' : 'planet'), type: 'solar', make: () => bodyTarget(b), pri: -2 })),
   ...features.map((f) => ({ keys: [f.name.toLowerCase(), ...(f.id === 'sgra' ? ['sgr a*', 'sagittarius a*', 'galactic center', 'black hole'] : [])], label: f.name, sub: 'galaxy', type: 'feature', make: () => featureTarget(f), pri: -1 })),
 ];
+const dsoIndex = () => dso.objects.map((o) => {
+  const keys = new Set([o.name, ...o.ids, ...o.aliases].map((k) => k.toLowerCase()));
+  for (const k of [...keys]) { const m = k.match(/^m ?(\d+)$/); if (m) { keys.add('m' + m[1]); keys.add('m ' + m[1]); keys.add('messier ' + m[1]); } }
+  if (o.kind === 'blackhole') keys.add('black hole');
+  return { keys: [...keys], label: o.name, sub: `${(DSO_KINDS[o.kind]?.label || '').toLowerCase()} · ${fmtDistPc(o.dist.pc)}`, type: 'dso', make: () => dsoTarget(o), pri: o.famous ? -1.5 : -0.5 };
+});
 let searchEntries = [];
 const sInput = $('#search'), sRes = $('#results');
 if (innerWidth < 640) sInput.placeholder = 'Search';
@@ -577,7 +625,7 @@ $('#speeds').addEventListener('click', (e) => {
   if (b.dataset.now) { simMs = Date.now(); return; }
   timeScale = +b.dataset.s; [...$('#speeds').children].forEach((c) => c.classList.toggle('on', c === b));
 });
-for (const k of ['galaxy', 'gaia', 'orbits', 'labels', 'markers']) {
+for (const k of ['galaxy', 'gaia', 'dso', 'orbits', 'labels', 'markers']) {
   const el = $('#t-' + k); el.checked = opts[k]; el.addEventListener('change', () => { opts[k] = el.checked; });
 }
 $('#mag').addEventListener('input', (e) => { opts.magLimit = +e.target.value; $('#mag-v').textContent = (+e.target.value).toFixed(1); });
@@ -622,6 +670,7 @@ function resize() {
   farCam.aspect = nearCam.aspect = w / h; farCam.updateProjectionMatrix(); nearCam.updateProjectionMatrix();
   const ps = (h / 2) / Math.tan(farCam.fov * Math.PI / 360);
   if (galaxy) for (const o of [galaxy.emission, galaxy.dust]) { o.material.uniforms.uPixelScale.value = ps * PR; o.material.uniforms.uPixelRatio.value = 1; }
+  if (dso.mat) { dso.mat.uniforms.uPx.value = ps * PR; dso.mat.uniforms.uPixelRatio.value = PR; }
 }
 window.addEventListener('resize', resize);
 
@@ -647,6 +696,7 @@ function frame(now) {
   // far layer: everything relative to the camera
   const off = [-camPc[0], -camPc[1], -camPc[2]];
   for (const o of [galaxy.group, starPoints, gaia.group, markers]) o.position.set(off[0], off[1], off[2]);
+  if (dso.mesh) { dso.mesh.position.set(off[0], off[1], off[2]); dso.mesh.visible = opts.dso; }
   galaxy.group.visible = opts.galaxy;
   // interior: cube-map sky; exterior: live particles (cross-fade 300–900 pc from the Sun)
   skyFade = 1 - smooth(300, 900, Math.hypot(...camPc));
@@ -754,19 +804,26 @@ async function boot() {
   $('#loading').classList.add('done');
   requestAnimationFrame(frame);
 
+  // deep-sky catalogue: small, loads in the background
+  const dsoReady = dso.load().then((ok) => {
+    if (!ok) { $('#t-dso').parentElement.style.display = 'none'; return; }
+    dso.mesh.material.uniforms.uPixelRatio.value = PR; resize();
+    farScene.add(dso.mesh);
+  }).catch(() => { $('#t-dso').parentElement.style.display = 'none'; });
   // lazy: metadata, names, search index
-  cat.loadMeta().then(() => {
+  cat.loadMeta().then(async () => {
+    await dsoReady;
     namedStars = [];
     for (let i = 1; i < cat.count; i++) {
       const m = cat.starMeta(i);
       if (!m) continue;
       if (m.proper || cat.exoByStar.has(i) || (m.bayer && parseFloat(m.mag) < 4.5)) namedStars.push(i);
     }
-    searchEntries = [...solarIndex(), ...cat.index];
+    searchEntries = [...solarIndex(), ...dsoIndex(), ...cat.index];
     $('#tagline').textContent = `${fmt(cat.count, 3)} stars · ${fmt(cat.exo.reduce((a, s) => a + s.planets.length, 0), 4)} exoplanets · real positions`;
     if (infoTarget) { currentInfo = infoTarget.info(); renderInfo(); }
   });
-  window.__app = { galaxy: () => galaxy, renderer, nav, flyTo, starTarget, sunTarget, bodyTarget, featureTarget, getExoSystem, cat, solar: () => solar, search: (q) => searchIndex(searchEntries, q), choose, gaia: () => gaia, opts };
+  window.__app = { dso, dsoTarget, galaxy: () => galaxy, renderer, nav, flyTo, starTarget, sunTarget, bodyTarget, featureTarget, getExoSystem, cat, solar: () => solar, search: (q) => searchIndex(searchEntries, q), choose, gaia: () => gaia, opts };
 }
 boot();
 

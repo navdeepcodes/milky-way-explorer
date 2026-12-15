@@ -12,7 +12,7 @@ const BODY_HUE = { mercury: '#a39a90', venus: '#e8cf98', earth: '#5b8fd6', moon:
   uranus: '#a5dde3', neptune: '#4f78e0', pluto: '#c9a98a', io: '#e2cf5c', europa: '#d9cdb8', ganymede: '#a79b8d', callisto: '#7d7166', titan: '#d9a24e' };
 const CLASS_HUE = { lava: '#ff6a2a', barren: '#a8927c', temperate: '#5f9ccf', icy: '#cfe2ee', subneptune: '#7fb6d9', icegiant: '#4f84d8',
   hotjupiter: '#7a3b2e', warmjupiter: '#c9b08a', jupiter: '#d9b88f' };
-const lyStr = (pc) => { const ly = pc * LY_PER_PC; return ly < 1 ? `${fmt(pc / PC_PER_AU, 3)} AU` : ly < 1e4 ? `${fmt(ly, 3)} ly` : `${fmt(ly / 1000, 3)} kly`; };
+const lyStr = (pc) => { const ly = pc * LY_PER_PC; return ly < 1 ? `${fmt(pc / PC_PER_AU, 3)} AU` : ly < 1e4 ? `${fmt(ly, 3)} ly` : ly < 1e7 ? `${fmt(ly / 1000, 3)} kly` : `${fmt(ly / 1e6, 3)} Mly`; };
 
 function spectralDescription(sp, teff) {
   const c = (sp || '').trim()[0] || (teff > 30000 ? 'O' : teff > 10000 ? 'B' : teff > 7500 ? 'A' : teff > 6000 ? 'F' : teff > 5200 ? 'G' : teff > 3700 ? 'K' : 'M');
@@ -223,3 +223,54 @@ export function infoForFeature(f) {
 }
 
 export { fmtDistPc, PC_PER_AU };
+
+// ---------------------------------------------------------------- deep-sky objects
+const DSO_TEXT = {
+  galaxy: 'A galaxy far beyond the Milky Way: a system of billions of stars, gas and dark matter. Its light left it long before it reached us.',
+  globular: 'A globular cluster: a dense ball of hundreds of thousands of old stars, most formed over 10 billion years ago, orbiting in the Milky Way\'s halo.',
+  open: 'An open cluster: a loose group of stars born together from one gas cloud, usually young, slowly drifting apart.',
+  asterism: 'A rich, dense patch of stars seen through a gap in the Galaxy\'s dust.',
+  emission: 'An emission nebula: a cloud of hydrogen gas made to glow (mostly in red H-alpha light) by ultraviolet light from young, hot stars forming inside it.',
+  reflection: 'A reflection nebula: dust that shines by scattering the light of nearby stars, usually blue.',
+  planetary: 'A planetary nebula: the glowing outer layers shed by a dying Sun-like star, lit by the hot white dwarf left at its centre. These shells last only some tens of thousands of years.',
+  snr: 'A supernova remnant: the expanding debris of an exploded star, heated by shock waves as it ploughs into surrounding gas.',
+  blackhole: 'A stellar-mass black hole in a binary system. It is detected through its companion star\'s orbit and, in X-ray binaries, by X-rays from gas falling onto it.',
+  dark: 'A dark nebula: a cold, dense cloud of dust that blocks the light of stars behind it.',
+};
+const DSO_HUE = { galaxy: '#c9c3e8', globular: '#ffd8a6', open: '#b8cdfa', asterism: '#cfd8ff', emission: '#ff6f86', reflection: '#8fb2ff', planetary: '#5be0c8', snr: '#ff8a7a', blackhole: '#1a1a1f', dark: '#3a3530' };
+const SRC = {
+  simbad: 'Median of published measurements in SIMBAD (CDS, Strasbourg)',
+  baumgardt: 'Baumgardt & Vasiliev 2021, MNRAS 505, 5957 (Gaia EDR3 + literature)',
+  gaia: 'Gaia DR3 parallax (Gaia Collaboration 2023), inverted; uncertain at this precision',
+};
+const ads = (bib) => bib ? `<a href="https://ui.adsabs.harvard.edu/abs/${encodeURIComponent(bib)}/abstract" target="_blank" rel="noopener">${esc(bib)}</a>` : '';
+
+export function infoForDSO(o, label) {
+  const d = o.dist;
+  const ly = d.pc * LY_PER_PC;
+  const sizeLy = o.radiusPc * 2 * LY_PER_PC;
+  const spread = d.n > 1 ? `${lyStr(d.lo)} – ${lyStr(d.hi)}` : (d.lo && d.hi ? `${lyStr(d.lo)} – ${lyStr(d.hi)}` : null);
+  const relErr = d.hi && d.lo ? (d.hi - d.lo) / 2 / d.pc : null;
+  const ids = [...new Set([...o.ids, ...o.aliases.filter((a) => /^(M|NGC|IC) /.test(a))])].filter((x) => x !== o.name);
+  const overview = `<p class="lead">${esc(DSO_TEXT[o.kind] || '')}</p>` + table([
+    row('Type', esc(o.otype)),
+    row('Distance', `${lyStr(d.pc)}`, relErr != null && relErr > 0.005 ? `± ${Math.round(relErr * 100)}%` : ''),
+    o.measured ? row('Size', `${lyStr(o.radiusPc * 2)} across`, `${fmt(o.size[0], 3)}′ on the sky`) : row('Size', '<span class="muted">not in our catalogue data</span>'),
+    o.vmag != null ? row('Apparent magnitude (V)', fmt(o.vmag, 3)) : null,
+    ids.length ? row('Catalogue', esc(ids.join(' · '))) : null,
+  ]) + `<p class="muted small">${o.kind === 'blackhole' ? 'Black holes emit no light of their own; this one is marked with a ring.' :
+    `Drawn ${o.measured ? 'at its measured size and orientation' : 'at a typical size for its type'} with a generic ${esc(label.toLowerCase())} light profile. The detailed shape you would see in a telescope image is not modelled.`}</p>`;
+  const data = table([
+    row('Distance', `${fmt(d.pc, 4)} pc (${fmt(ly, 4)} ly)`),
+    spread ? row(d.n > 1 ? 'Range of estimates' : 'Uncertainty range', spread, d.n > 1 ? `16th–84th percentile of ${d.n} measurements` : '1σ') : null,
+    row('Distance source', esc(SRC[o.distSrc] || o.distSrc)),
+    d.ref ? row('Reference', ads(d.ref), d.n > 1 ? 'closest to the median' : '') : null,
+    o.size ? row('Angular size', `${fmt(o.size[0], 3)}′ × ${fmt(o.size[1], 3)}′`, o.pa != null ? `PA ${Math.round(o.pa)}°` : '') : null,
+    row('Position & type', 'SIMBAD astronomical database (CDS)'),
+  ]);
+  const hero = { color: DSO_HUE[o.kind] || '#ccc', glow: o.kind !== 'blackhole' && o.kind !== 'dark', stats: [
+    ['Distance', lyStr(d.pc)], o.measured ? ['Size', lyStr(o.radiusPc * 2)] : null,
+    ['Light age', ly < 1e4 ? `${fmt(ly, 3)} yr` : ly < 1e6 ? `${fmt(ly / 1e3, 3)} kyr` : `${fmt(ly / 1e6, 3)} Myr`],
+  ].filter(Boolean) };
+  return { title: o.name, subtitle: label + (o.ids[0] && o.ids[0] !== o.name ? ` · ${o.ids[0]}` : ''), hero, tabs: { Overview: overview, Data: data, Distance: distanceTab(o.pos) } };
+}

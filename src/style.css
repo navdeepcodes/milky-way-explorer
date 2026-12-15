@@ -33,6 +33,14 @@ button { font: inherit; color: inherit; }
 .label.star { color: rgba(214, 222, 234, .58); }
 .label.star.exo { color: rgba(140, 232, 182, .82); }
 .label.feature { color: rgba(255, 226, 186, .9); font-family: var(--disp); font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; }
+.label.dso { color: rgba(226, 214, 255, .78); font-size: 11px; letter-spacing: .02em; }
+.label.dso::before { border-radius: 2px; transform: rotate(45deg); }
+.label.dso.emission, .label.dso.snr { color: rgba(255, 176, 188, .85); }
+.label.dso.planetary { color: rgba(140, 236, 214, .85); }
+.label.dso.globular { color: rgba(255, 220, 170, .8); }
+.label.dso.galaxy { color: rgba(205, 200, 255, .85); }
+.label.dso.blackhole { color: rgba(255, 255, 255, .85); }
+.label.dso.blackhole::before { background: none; border: 1.5px solid rgba(255, 190, 120, .9); width: 9px; height: 9px; left: -5px; top: 2px; border-radius: 50%; transform: none; }
 .label.feature.arm { color: rgba(170, 198, 245, .55); font-weight: 500; font-size: 10px; letter-spacing: .26em; }
 .label.feature::before, .label.arm::before { display: none; }
 .label.sun-marker { color: var(--sun); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; }

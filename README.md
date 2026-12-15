@@ -29,6 +29,7 @@ The workflow in `.github/workflows/deploy.yml` builds and publishes on every pus
 | Stars | HYG Database v4.1 (Hipparcos, Yale Bright Star, Gliese) | ~109,000 |
 | Exoplanet hosts and planets | NASA Exoplanet Archive, Planetary Systems Composite Parameters (`pscomppars`) | 4,842 systems, 6,451 planets |
 | Deep star field | Gaia DR3 random sample (parallax better than 20%), streamed as octree tiles | 425,497 stars in 122 tiles (8.5 MB). Up to 260 k drawn at once, fewer on slow GPUs. |
+| Deep-sky objects | SIMBAD (CDS): Messier catalogue plus notable nebulae, clusters, galaxies and black-hole binaries; distance = median of all published measurements, with spread. Globular clusters: Baumgardt & Vasiliev 2021 | 265 objects: 165 globular clusters, 43 galaxies, 33 open clusters, 21 nebulae and supernova remnants, 3 black holes |
 | Solar System | JPL Keplerian elements; NASA fact sheets; IAU rotation models | 8 planets, Pluto, 21 major moons |
 | Galaxy backdrop | Physical model: Reid et al. 2014 maser-parallax spiral arms, ~28° bar, 2.6 kpc disk scale length, R₀ = 8.178 kpc, Sun 20.8 pc above the plane, LMC/SMC | procedural |
 
@@ -82,6 +83,10 @@ WHERE random_index < 4000000 AND parallax > 5*parallax_error AND parallax > 0
 
 Then run `npm run data` (or `python3 scripts/build_data.py stars gaia`).
 Raising the `random_index` limit scales the sample linearly. The full 1.8 billion-star catalogue does not fit in a browser.
+
+### Deep-sky objects
+
+`python3 scripts/build_dso.py` turns the files in `raw/dso/` into `public/data/dso.json`. The raw files are SIMBAD TAP queries (Messier objects and a list of notable objects, with identifiers, `mesDistance` measurements and position angles) and Baumgardt's `orbits_table.txt` (https://people.smp.uq.edu.au/HolgerBaumgardt/globular/). Objects with no published distance are left out rather than placed at a guessed one. Each object is drawn at its true physical size and on-sky orientation with a generic light profile for its type: the app says so in each object's panel.
 
 ## Credits and licences
 **Code** (everything in `src/`, `scripts/`, `index.html`): MIT. See [LICENSE](LICENSE).
